@@ -253,8 +253,18 @@ static void vnc_kbd_event(rfbBool down, rfbKeySym key, struct _rfbClientRec *cl)
 
 static bool _vnc_enabled = 0;
 void x1plus_vnc_enable(bool enabled) {
-    /* XXX: kick out any existing clients? */
     _vnc_enabled = enabled;
+    if (!enabled && rfbScreen) {
+        /* new clients are refused in vnc_new_client; anyone already
+         * connected would otherwise keep their session after VNC is
+         * turned off. */
+        rfbClientIteratorPtr it = rfbGetClientIterator(rfbScreen);
+        rfbClientPtr cl;
+        while ((cl = rfbClientIteratorNext(it)) != NULL) {
+            rfbCloseClient(cl);
+        }
+        rfbReleaseClientIterator(it);
+    }
 }
 
 static char *_vnc_passwords[] = { NULL, NULL };

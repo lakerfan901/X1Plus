@@ -45,6 +45,7 @@ case "$1" in
 	;;
   restart|reload)
 	stop
+	sleep 1 # let the old daemons exit, or start-stop-daemon sees them and starts nothing
 	start
 	;;
   *)

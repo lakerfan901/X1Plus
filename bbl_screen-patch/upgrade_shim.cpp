@@ -808,8 +808,14 @@ unsigned char modules_plus_n3s_json[] = {
 unsigned int modules_plus_n3s_json_len = 9359;
 
 extern "C" void __attribute__ ((constructor)) init() {
+    /* like the other shims: do not get loaded into the children upgrade
+     * spawns (it uses popen), where this address is something else entirely */
+    unsetenv("LD_PRELOAD");
     printf("patching module table\n");
-    mprotect((void *)((long)OFS_JSON_BLOB & ~(sysconf(_SC_PAGESIZE) - 1)), 4096 * 4, PROT_READ | PROT_WRITE | PROT_EXEC);
+    if (mprotect((void *)((long)OFS_JSON_BLOB & ~(sysconf(_SC_PAGESIZE) - 1)), 4096 * 4, PROT_READ | PROT_WRITE | PROT_EXEC) != 0) {
+        perror("upgrade_shim: mprotect");
+        return;
+    }
     memcpy(OFS_JSON_BLOB, modules_plus_n3s_json, modules_plus_n3s_json_len);
     printf("okay\n");
 }
