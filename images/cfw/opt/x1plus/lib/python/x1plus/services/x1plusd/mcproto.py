@@ -254,6 +254,7 @@ class MCProtoParser():
     def __init__(self, daemon):
         self.daemon = daemon
         self.rdbuf = bytearray()
+        self.rdbuf_since = 0.0
         self.gcode_last_seq = None
         self.gcode_remaining = b''
         self.gcode_x1plus_defs = {}
@@ -371,7 +372,20 @@ class MCProtoParser():
         except Exception as e:
             logger.error(f"exception parsing outgoing MC message: {e.__class__.__name__}: \"{e}\"")
     
+    # The serial link is fast, so a real packet is complete within a few
+    # reads.  A header that is still short of its claimed length after this
+    # long is not a header: it is a stray '=' (the MC interleaves debug text
+    # with packets) followed by a bogus length, and waiting for it would hold
+    # back every real packet behind it.
+    PARTIAL_PACKET_TIMEOUT = 1.0
+
     async def handle_serial_port_read(self, data):
+        now = time.monotonic()
+        if len(self.rdbuf) > 0 and now - self.rdbuf_since > self.PARTIAL_PACKET_TIMEOUT:
+            logger.warning(f"incoming MC protocol desync (packet never completed); skipping a header")
+            del self.rdbuf[:1]
+        if len(self.rdbuf) == 0:
+            self.rdbuf_since = now
         self.rdbuf += data
         while len(self.rdbuf) > 0:
             if self.rdbuf[0] != 0x3D:
@@ -408,6 +422,7 @@ class MCProtoParser():
             
             packet = self.rdbuf[:packet_len]
             del self.rdbuf[:packet_len]
+            self.rdbuf_since = now
 
             if packet_len < 15:
                 logger.warning(f"incoming MC protocol desync (packet too short); skipping a header")

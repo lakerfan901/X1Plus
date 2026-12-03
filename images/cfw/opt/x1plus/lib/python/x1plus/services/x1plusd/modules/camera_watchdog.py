@@ -300,6 +300,15 @@ class CameraWatchdog:
         if pid and silent > HEARTBEAT_TIMEOUT:
             async with self.lock:
                 await self._restart_hung_ipcam(f"has sent no heartbeat for {silent:.0f}s")
+        elif (self.gave_up and self._ipcam_report() is not None
+              and not (_rtsp_wanted() and self._rtsp_on())  # with RTSP on, the port probe re-arms us
+              and self.last_restart is not None
+              and time.monotonic() - self.last_restart >= RESTART_GIVE_UP_TIME):
+            # _check() only re-arms while RTSP is on.  Without this, giving up
+            # once with RTSP off disabled the heartbeat watchdog until x1plusd
+            # was restarted.
+            logger.info("ipcam is sending heartbeats again, re-arming")
+            self.gave_up = False
 
     async def _watch_rtsp(self):
         off = _rtsp_wanted() and self._camera_present() and self._rtsp_on() is False
@@ -327,7 +336,10 @@ class CameraWatchdog:
         """
         present = self._camera_present()
         # remember where it is, cant look it up once its off the bus
-        self.camera_device = _usb_camera() or self.camera_device
+        # only while ipcam still sees it: once it is gone, another USB video
+        # device (a webcam on an expander port) must not be taken for it
+        if present or self.camera_device is None:
+            self.camera_device = _usb_camera() or self.camera_device
         if present:
             self.camera_handled = False
         if present is not None and present != self.camera_was_present:
@@ -417,7 +429,12 @@ class CameraWatchdog:
         asyncio.create_task(self._watch())
         logger.info("camera watchdog started")
         while True:
-            await asyncio.sleep(self.daemon.settings.get("camera.watchdog.interval", DEFAULT_INTERVAL))
+            # a non-number here would raise out of the task and stop x1plusd on
+            # every start; zero or a negative would spin
+            interval = self.daemon.settings.get("camera.watchdog.interval", DEFAULT_INTERVAL)
+            if isinstance(interval, bool) or not isinstance(interval, (int, float)) or interval < 5:
+                interval = DEFAULT_INTERVAL
+            await asyncio.sleep(interval)
             try:
                 async with self.lock:
                     await self._check()

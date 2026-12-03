@@ -90,6 +90,9 @@ class PolarCredentials:
     def load_from_settings(self):
         try:
             d = self.daemon.settings.get(self.SETTINGS_KEY, {})
+            if not d:
+                # never set up; nothing to load and nothing to complain about
+                return
             if d.get('printer_sn', None) != serial_number():
                 logger.error("settings file serial number does not match actual serial number?")
                 return

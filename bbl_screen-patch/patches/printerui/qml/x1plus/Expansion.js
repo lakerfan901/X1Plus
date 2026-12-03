@@ -73,7 +73,10 @@ function status() {
 }
 
 function productName() {
-	var revision_maj = status().expansion_major;
+	var st = status();
+	if (!st) /* no expansion fitted; bindings still evaluate us */
+		return "";
+	var revision_maj = st.expansion_major;
 	if (!database().expansions[revision_maj])
 		return "Unknown expansion";
 	return database().expansions[revision_maj].name;
